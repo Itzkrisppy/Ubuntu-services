@@ -1,0 +1,21 @@
+.running { color: var(--success-color); }
+.finished { color: var(--success-color); opacity: .75; }
+.busy { color: var(--warning-color); }
+.failed { color: var(--error-color); }
+.stopped, .blocked { opacity: .5; }
+
+.services row { padding: 7px 10px; }
+.services row .state { font-size: .85em; font-weight: 600; }
+.summary { padding: 8px 14px; font-size: .9em; }
+
+.heading-box { padding: 6px 24px 16px 24px; }
+.figure { padding: 12px 14px; }
+.figure .value { font-size: 1.35em; font-weight: 700; font-feature-settings: "tnum"; }
+
+.problem { background: color-mix(in srgb, var(--error-bg-color) 14%, transparent); border-radius: 12px; padding: 16px; }
+.problem .lines { font-size: .92em; }
+
+.sheet { background: var(--view-bg-color); }
+.sheet text { background: none; }
+.bar { padding: 0 24px 12px 24px; }
+flowboxchild { padding: 0; }
