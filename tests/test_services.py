@@ -1,5 +1,5 @@
 """python3 -m unittest discover tests"""
-import datetime, json, os, sys, tempfile, unittest
+import ast, datetime, glob, json, os, re, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 import journal, systemd, wording
@@ -127,12 +127,25 @@ class Journal(unittest.TestCase):
             self.assertIsNone(journal.parse(line))
 
 
+class FreshUbuntu(unittest.TestCase):
+    def test_nothing_to_install(self):
+        """Only Python's own modules, the app's files, and gi, which Ubuntu Desktop comes with."""
+        files = glob.glob(os.path.join(os.path.dirname(__file__), "..", "app", "*.py"))
+        allowed = sys.stdlib_module_names | {"gi"} | {os.path.basename(path)[:-3] for path in files}
+        for path in files:
+            with open(path) as file:
+                for node in ast.walk(ast.parse(file.read())):
+                    names = [name.name for name in node.names] if isinstance(node, ast.Import) else \
+                        [node.module] if isinstance(node, ast.ImportFrom) else []
+                    for name in names:
+                        self.assertIn(name.partition(".")[0], allowed, path)
+
+
 class ReadOnly(unittest.TestCase):
     def test_only_asks(self):
         """The promise in the README: no call to systemd that changes anything."""
         with open(os.path.join(os.path.dirname(__file__), "..", "app", "systemd.py")) as file:
             text = file.read()
-        import re
         self.assertEqual(set(re.findall(r'self\.call\("(\w+)"', text)),
                          {"Subscribe", "ListUnitsByPatterns", "ListUnitFilesByPatterns", "LoadUnit", "GetAll", "GetUnitProcesses"})
 

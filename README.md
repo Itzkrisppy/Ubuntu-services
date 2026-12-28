@@ -22,17 +22,15 @@ Made for Ubuntu 26.04 with its standard desktop (GNOME).
 
 ## Install
 
-```bash
-git clone https://github.com/Itzkrisppy/Ubuntu-services.git
-cd Ubuntu-services
-./install.sh
-```
-
-To install on several computers, run `./build.sh` once and copy the `.deb` from `dist/`. On each one:
+**[Download krisppy-services.deb](https://github.com/Itzkrisppy/Ubuntu-services/releases/latest/download/krisppy-services.deb)**,
+double-click it and choose Install. Or in a terminal:
 
 ```bash
-sudo apt install ./krisppy-services_1.0.0_all.deb
+sudo apt install ~/Downloads/krisppy-services.deb
 ```
+
+That is all: everything it uses is already on a fresh Ubuntu, so nothing else is downloaded. **Services** is then in
+your apps.
 
 ## Use
 
@@ -58,7 +56,7 @@ An account that is not an administrator may not see every log message. Services 
 ## Uninstall
 
 ```bash
-./uninstall.sh
+sudo apt remove krisppy-services
 ```
 
 ## Working on it
@@ -66,4 +64,7 @@ An account that is not an administrator may not see every log message. Services 
 The window is `app/services.py`, its right side `app/detail.py`. What it asks systemd is in `app/systemd.py`, the log
 in `app/journal.py`, and every state and error in words in `app/wording.py`. The version is in `VERSION`.
 
-To try a change without installing it: `python3 app/services.py`. To test: `python3 -m unittest discover tests`.
+To try a change without installing it: `python3 app/services.py`. To test: `python3 -m unittest discover tests`. To make
+the package: `./build.sh`; `./install.sh` makes and installs it.
+
+It uses only what comes with Ubuntu Desktop: Python with its standard library, GTK 4 and libadwaita. Keep it that way.
