@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<policyconfig>
+  <vendor>Services</vendor>
+  <vendor_url>https://github.com/Itzkrisppy/Ubuntu-services</vendor_url>
+  <action id="local.krisppy.services.save">
+    <description>Change the files of a service</description>
+    <message>Authentication is required to change a file of a service: $(command_line)</message>
+    <icon_name>local.krisppy.Services</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/share/krisppy-services/save.py</annotate>
+  </action>
+</policyconfig>

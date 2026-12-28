@@ -88,6 +88,41 @@ def problem(props):
     return title, " ".join(parts)
 
 
+DESKTOP = ("gdm", "gdm3", "lightdm", "sddm", "display-manager", "systemd-logind", "dbus", "dbus-broker")
+NETWORK = ("NetworkManager", "systemd-networkd", "systemd-resolved", "wpa_supplicant")
+VITAL = ("systemd-journald", "systemd-udevd", "polkit", "accounts-daemon")
+
+
+def risk(verb, name, aliases=""):
+    """What else goes when this service stops, to ask about it first. None if there is nothing special."""
+    if verb == "start":
+        return None
+    names = [one.removesuffix(".service") for one in [name] + aliases.split()]
+    if any(one in DESKTOP or one.startswith(("user@", "org.gnome.Shell@", "gnome-session")) for one in names):
+        return "This can close your desktop at once, with everything that is open in it. Save your work first."
+    if any(one in ("ssh", "sshd") for one in names):
+        return None if verb == "restart" else "Nobody can log in to this computer over the network with SSH while it is stopped."
+    if any(one in NETWORK for one in names):
+        return "This interrupts the network connection" + (" for a moment." if verb == "restart" else " until you start it again.")
+    if any(one in VITAL for one in names):
+        return "Ubuntu needs this service to work properly. Without it other things can stop working too."
+    return None
+
+
+def outcome(verb, name, result, sockets=()):
+    """What to say when a start or stop is over."""
+    name, done = short(name), {"start": "started", "stop": "stopped", "restart": "restarted"}[verb]
+    if result == "done":
+        if verb == "stop" and sockets:
+            return f"{name} stopped, but {sockets[0]} can start it again"
+        return f"{name} {done}"
+    if result == "canceled":  # something else was asked of it in the meantime
+        return ""
+    why = {"timeout": "it took too long", "dependency": "something it needs did not start",
+           "skipped": "it does not have to run now"}.get(result)
+    return f"{name} could not be {done}" + (f": {why}" if why else "")
+
+
 def size(count):
     if count is None or count == NEVER:
         return "–"
@@ -135,7 +170,7 @@ def status(words, props, now):
         active, "ActiveEnterTimestamp" if lasting else "StateChangeTimestamp")
     stamp = props.get(key, 0)
     if not stamp or stamp == NEVER:
-        return f"{words}, has not run since the computer started" if active == "inactive" else words
+        return words  # never ran, or systemd has already forgotten when
     when = datetime.datetime.fromtimestamp(stamp / 1e6)
     length = duration((now - when).total_seconds())
     if lasting:

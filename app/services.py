@@ -1,5 +1,6 @@
 #!/usr/bin/python3
-"""Services: shows what systemd runs on this computer, and why something does not run. It never changes a service.
+"""Services: shows what systemd runs on this computer, and why something does not run. Starts and stops services, and
+edits their files.
 
 services.py [--user] [service]
 """
@@ -9,7 +10,8 @@ gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango
 
 import wording
-from detail import Detail, label
+from detail import Detail
+from paper import label
 from systemd import Manager
 
 APP_ID = "local.krisppy.Services"
@@ -21,22 +23,27 @@ FILTERS = {  # name: (label, tooltip, kinds)
     "failed": ("Failed", "Something went wrong", ("failed",)),
     "off": ("Off", "Not running", ("stopped", "blocked")),
 }
-COMMANDS = [("Restart", "restart"), ("Start", "start"), ("Stop", "stop"), ("Start by Itself", "enable"),
+COMMANDS = [("Start", "start"), ("Stop", "stop"), ("Restart", "restart"), ("Start by Itself", "enable"),
             ("Don't Start by Itself", "disable"), ("Show Status", "status")]
 SHORTCUTS = [
-    ("Find", [("Search services", "<Control>f"), ("Overview, log, unit file", "<Alt>1 <Alt>2 <Alt>3"),
+    ("Find", [("Search services", "<Control>f"), ("Overview, log, files", "<Alt>1 <Alt>2 <Alt>3"),
               ("System services, your services", "<Control>1 <Control>2")]),
     ("Window", [("Look again now", "<Control>r F5"), ("Copy the service's name", "<Control><Shift>c"),
                 ("Keyboard shortcuts", "<Control>question"), ("Close", "<Control>w")]),
 ]
 
 
-def version():
-    for path in (os.path.join(HERE, "VERSION"), os.path.join(HERE, "..", "VERSION")):
+def included(name):
+    """A text file that comes with the app: next to it when it is installed, otherwise one folder up."""
+    for path in (os.path.join(HERE, name), os.path.join(HERE, "..", name)):
         if os.path.exists(path):
             with open(path) as file:
                 return file.read().strip()
     return ""
+
+
+def version():
+    return included("VERSION")
 
 
 class Item(GObject.Object):
@@ -72,6 +79,7 @@ class Window(Adw.ApplicationWindow):
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 720sp"))
         narrow.add_setter(self.split, "collapsed", True)
         narrow.add_setter(self.detail.overview.figures, "max-children-per-line", 2)
+        narrow.add_setter(self.detail.heading, "orientation", Gtk.Orientation.VERTICAL)
         self.add_breakpoint(narrow)
         self.show_page("welcome")
         self.toasts.set_child(self.split)
@@ -436,8 +444,12 @@ class Window(Adw.ApplicationWindow):
 
     # Everything else
 
-    def toast(self, text):
-        self.toasts.add_toast(Adw.Toast(title=text, use_markup=False, timeout=3))
+    def toast(self, text, button=None, run=None):
+        toast = Adw.Toast(title=text, use_markup=False, timeout=10 if button else 3)
+        if button:
+            toast.set_button_label(button)
+            toast.connect("button-clicked", lambda _: run())
+        self.toasts.add_toast(toast)
 
     def copy(self, text):
         self.get_clipboard().set(text)
@@ -463,7 +475,8 @@ class Window(Adw.ApplicationWindow):
     def show_about(self):
         Adw.AboutDialog(application_name="Services", application_icon=APP_ID, version=version(), developer_name="Itzkrisppy",
                         comments="Shows what systemd runs on this computer, and why something does not run. "
-                                 "It only looks: it never changes a service.",
+                                 "Starts and stops services, and edits their files.",
+                        copyright="© 2026 Itzkrisppy", license_type=Gtk.License.CUSTOM, license=GLib.markup_escape_text(included("LICENSE")),
                         website="https://github.com/Itzkrisppy/Ubuntu-services",
                         issue_url="https://github.com/Itzkrisppy/Ubuntu-services/issues").present(self)
 

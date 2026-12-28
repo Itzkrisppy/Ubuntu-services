@@ -1,8 +1,10 @@
-"""The right side of the window: one service, with an overview, its log and its unit file."""
+"""The right side of the window: one service, with an overview, its log and its files."""
 import collections, datetime, re
 from gi.repository import Adw, GLib, Gtk, Pango
 
-import journal, systemd, wording
+import files, journal, wording
+from editor import Files
+from paper import Paper, label
 
 RELATIONS = [  # title, explanation, systemd's properties
     ("Started by", "Starts this service when it is time, or when something connects", ("TriggeredBy",)),
@@ -13,37 +15,6 @@ RELATIONS = [  # title, explanation, systemd's properties
 LEVELS = [("Everything", 7), ("Warnings and errors", 4), ("Errors", 3)]
 LINKS = ("http", "https", "man", "info", "file")
 KEEP = 5000  # log lines in memory
-COLORS = {  # light, dark
-    "error": ("#b3141c", "#ff8a80"), "warning": ("#8a5200", "#f8c555"), "dim": ("#6b6b70", "#9a9aa0"),
-    "section": ("#7a2f9e", "#d9a2f5"), "key": ("#0b5a9d", "#85bdf0"),
-}
-
-
-def label(text="", *classes, **options):
-    return Gtk.Label(label=text, xalign=0, css_classes=list(classes), **options)
-
-
-class Paper(Gtk.TextView):
-    """Text to read and copy, with colors that follow light and dark style."""
-
-    def __init__(self):
-        super().__init__(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
-                         top_margin=12, bottom_margin=16, left_margin=24, right_margin=24)
-        self.add_css_class("sheet")
-        self.text = self.get_buffer()
-        self.tags = {name: self.text.create_tag(name) for name in COLORS}
-        self.tags["bold"] = self.text.create_tag("bold", weight=Pango.Weight.BOLD)
-        style = Adw.StyleManager.get_default()
-        handler = style.connect("notify::dark", lambda *_: self.paint(style.get_dark()))
-        self.connect("destroy", lambda *_: style.disconnect(handler))
-        self.paint(style.get_dark())
-
-    def paint(self, dark):
-        for name, colors in COLORS.items():
-            self.tags[name].set_property("foreground", colors[dark])
-
-    def add(self, text, *tags):
-        self.text.insert_with_tags(self.text.get_end_iter(), text, *[self.tags[tag] for tag in tags])
 
 
 class Log(Gtk.Box):
@@ -179,43 +150,6 @@ class Log(Gtk.Box):
     def on_newest(self, _button):
         self.bottom = True
         self.to_bottom()
-
-
-class UnitFile(Gtk.Stack):
-    def __init__(self):
-        super().__init__()
-        self.shown = None
-        self.paper = Paper()
-        self.paper.tags["path"] = self.paper.text.create_tag("path", pixels_below_lines=8)
-        self.add_named(Gtk.ScrolledWindow(child=self.paper, vexpand=True), "text")
-        self.add_named(Adw.StatusPage(icon_name="text-x-generic-symbolic", title="No unit file",
-                                      description="systemd made this service without a file."), "none")
-
-    def show(self, files):
-        if files == self.shown:
-            return
-        self.shown = files
-        self.set_visible_child_name("text" if files else "none")
-        paper = self.paper
-        paper.text.set_text("")
-        for index, (path, text) in enumerate(files):
-            if index:
-                paper.add("\n\n")
-            paper.add(path + "\n", "path", "bold")
-            if text is None:
-                paper.add("Your account can't read this file.\n", "dim")
-                continue
-            for line in text.rstrip("\n").split("\n"):
-                if re.match(r"\s*[#;]", line):
-                    paper.add(line + "\n", "dim")
-                elif re.match(r"\s*\[.*\]\s*$", line):
-                    paper.add(line + "\n", "section", "bold")
-                elif match := re.match(r"([A-Za-z][\w-]*)(\s*=)(.*)", line):
-                    paper.add(match[1], "key")
-                    paper.add(match[2], "dim")
-                    paper.add(match[3] + "\n")
-                else:
-                    paper.add(line + "\n")
 
 
 class Fact(Adw.ActionRow):
@@ -399,6 +333,7 @@ class Detail(Gtk.Box):
         self.toast = toast
         self.manager = self.service = self.props = self.follower = None
         self.starting = 0
+        self.asked = None  # (manager, name) while systemd, or the person, has yet to agree to a start or stop
 
         self.icon = Gtk.Image(pixel_size=20, valign=Gtk.Align.CENTER)
         self.name = label("", "title-2", ellipsize=Pango.EllipsizeMode.MIDDLE)
@@ -407,19 +342,29 @@ class Detail(Gtk.Box):
         title = Gtk.Box(spacing=10)
         title.append(self.icon)
         title.append(self.name)
-        heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, css_classes=["heading-box"])
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
         for child in (title, self.about, self.state):
-            heading.append(child)
+            words.append(child)
+        self.buttons = {}
+        buttons = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        for verb, text in (("start", "Start"), ("restart", "Restart"), ("stop", "Stop")):
+            button = self.buttons[verb] = Gtk.Button(label=text, visible=False)
+            button.connect("clicked", lambda _, verb: self.ask(verb), verb)
+            buttons.append(button)
+        self.buttons["start"].add_css_class("suggested-action")
+        heading = self.heading = Gtk.Box(spacing=16, css_classes=["heading-box"])
+        heading.append(words)
+        heading.append(buttons)
         self.clamp = Adw.Clamp(child=heading, maximum_size=900, tightening_threshold=700)
         self.append(self.clamp)
 
         self.stack = Adw.ViewStack(vexpand=True)
         self.overview = Overview(jump, known, lambda: self.stack.set_visible_child_name("log"), toast)
         self.log = Log(toast)
-        self.file = UnitFile()
+        self.files = Files(self.saved, toast)
         self.stack.add_titled(self.overview, "overview", "Overview")
         self.stack.add_titled(self.log, "log", "Log")
-        self.stack.add_titled(self.file, "file", "Unit File")
+        self.stack.add_titled(self.files, "file", "Files")
         # The log and the file use the full width, so the heading lines up with them.
         self.stack.connect("notify::visible-child-name", lambda stack, _: self.clamp.set_maximum_size(
             900 if stack.get_visible_child_name() == "overview" else 100000))
@@ -432,6 +377,7 @@ class Detail(Gtk.Box):
         self.name.set_label(wording.short(service["name"]))
         self.name.set_tooltip_text(service["name"])
         self.overview.reset()
+        self.files.reset()
         self.update(service)
         blind = not manager.user and not journal.readable()
         self.log.clear("Your account can't read the whole system log, so messages may be missing" if blind else "")
@@ -472,6 +418,74 @@ class Detail(Gtk.Box):
         if self.props and (self.props["ActiveState"], self.props["SubState"]) == (active, sub):
             words = wording.status(words, self.props, datetime.datetime.now())
         self.state.set_label(words)
+        self.show_buttons(load, active)
+
+    def show_buttons(self, load, active):
+        props, on = self.props or {}, active not in ("inactive", "failed")
+        waiting = self.asked == (self.manager, self.service["name"])
+        for verb, button in self.buttons.items():
+            button.set_visible(on == (verb != "start"))
+            can = props.get("CanStart" if verb == "start" else "CanStop", False) and \
+                (verb != "restart" or props.get("CanStart", False))
+            button.set_sensitive(bool(can) and not waiting)
+            button.set_tooltip_text("" if can or not props else "Starting this service is blocked" if load == "masked"
+                                    else "This service does not allow that by hand")
+
+    # Start, stop, restart
+
+    def ask(self, verb):
+        """Asks first if the desktop or the network would go with it."""
+        manager, service = self.manager, self.service
+        name = wording.short(service["name"])
+        risk = wording.risk(verb, service["name"], service["aliases"])
+        if not risk:
+            return self.act(verb, manager, service["name"])
+        dialog = Adw.AlertDialog(heading=f"{verb.capitalize()} {name}?", body=risk)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("go", verb.capitalize())
+        dialog.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.connect("response", lambda _, answer: answer == "go" and self.act(verb, manager, service["name"]))
+        dialog.present(self.get_root())
+
+    def act(self, verb, manager, name):
+        """Ubuntu asks for a password by itself when it is a service of the computer."""
+        self.asked = manager, name
+        sockets = [unit for unit in (self.props or {}).get("TriggeredBy", []) if unit.endswith((".socket", ".path"))]
+
+        def answered():
+            self.asked = None
+            if self.service:
+                self.show_state(self.service["load"], self.service["active"], self.service["sub"])
+
+        def done(result):
+            words = wording.outcome(verb, name, result, sockets)
+            if words:
+                self.toast(words)
+            self.refresh()
+
+        def failed(message):
+            answered()
+            self.toast(message or "Nothing changed, because permission was not given")
+        manager.act(verb, name, answered, done, failed)
+        if self.service:
+            self.show_state(self.service["load"], self.service["active"], self.service["sub"])
+
+    def saved(self, manager, name, words, unread):
+        """A file of the service was changed. `unread`: systemd still has to read it."""
+        def done():
+            manager.poke()
+            here = self.service and self.service["name"] == name and self.manager is manager
+            if here and self.service["active"] not in ("inactive", "failed"):
+                self.toast(words + ". Restart the service to use it.", "Restart",
+                           lambda: self.service and self.service["name"] == name and self.ask("restart"))
+            else:
+                self.toast(words)
+            self.refresh()
+        if unread:
+            manager.reload(done, lambda message: self.toast(
+                f"{words}, but systemd has not read it: {message or 'permission was not given'}"))
+        else:
+            done()
 
     def refresh(self):
         if not self.service:
@@ -483,7 +497,7 @@ class Detail(Gtk.Box):
                 self.props = props
                 self.show_state(props["LoadState"], props["ActiveState"], props["SubState"])
                 self.overview.show(props, self.service, manager.user)
-                self.file.show(systemd.unit_files(props))
+                self.files.show(files.attached(props), manager, service["name"])
 
         def failed(message):
             if self.service and self.service["name"] == service["name"] and self.props is None:

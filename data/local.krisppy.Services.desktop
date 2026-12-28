@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Services
-Comment=See what systemd runs, and why something does not run
+Comment=See and control what systemd runs, and why something does not run
 Exec=krisppy-services
 Icon=local.krisppy.Services
 Categories=System;Monitor;GTK;
-Keywords=systemd;service;daemon;log;journal;systemctl;failed;
+Keywords=systemd;service;daemon;log;journal;systemctl;failed;start;stop;restart;unit;
 StartupNotify=true
 StartupWMClass=local.krisppy.Services

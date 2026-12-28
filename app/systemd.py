@@ -1,11 +1,17 @@
-"""Asks systemd about services, over D-Bus. Only reads: no call in this file changes a service."""
-import os, time
+"""Talks to systemd over D-Bus: asks it about services, and starts and stops them.
+
+Only `act` and `reload` change something. For the computer's own services systemd lets Ubuntu ask for a password first.
+"""
+import collections, os, time
 from gi.repository import Gio, GLib
 
 BUS = "org.freedesktop.systemd1"
 PATH = "/org/freedesktop/systemd1"
 MANAGER = BUS + ".Manager"
 NEVER = 2 ** 64 - 1
+VERBS = {"start": "StartUnit", "stop": "StopUnit", "restart": "RestartUnit"}
+DENIED = ("org.freedesktop.DBus.Error.AccessDenied", "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired",
+          "org.freedesktop.DBus.Error.AuthFailed")
 
 
 def descriptions(path, cache={}):
@@ -64,6 +70,8 @@ class Manager:
         self.bus = None
         self.waiting = 0
         self.busy = self.again = False
+        self.jobs = {}  # starts and stops that systemd is working on: {path: what to do with the result}
+        self.over = collections.OrderedDict()  # results that came before anybody waited for them
 
     def connect(self, done, failed):
         def ready(_source, result):
@@ -74,7 +82,8 @@ class Manager:
             # Without Subscribe, systemd sends no signals.
             self.call("Subscribe", None, lambda _: None, lambda _: None)
             flags = Gio.DBusSignalFlags.NONE
-            for signal in ("JobRemoved", "UnitFilesChanged", "Reloading"):
+            self.bus.signal_subscribe(BUS, MANAGER, "JobRemoved", PATH, None, flags, self.on_job)
+            for signal in ("UnitFilesChanged", "Reloading"):
                 self.bus.signal_subscribe(BUS, MANAGER, signal, PATH, None, flags, lambda *_: self.poke())
             self.bus.signal_subscribe(BUS, "org.freedesktop.DBus.Properties", "PropertiesChanged", None,
                                       BUS + ".Unit", flags, self.on_unit)
@@ -84,6 +93,16 @@ class Manager:
     def on_unit(self, _bus, _sender, path, *_):
         if path.endswith("_2eservice"):
             self.poke()
+
+    def on_job(self, _bus, _sender, _path, _interface, _signal, args):
+        _number, job, _unit, result = args.unpack()
+        if job in self.jobs:
+            self.jobs.pop(job)(result)
+        else:
+            self.over[job] = result
+            if len(self.over) > 50:
+                self.over.popitem(last=False)
+        self.poke()
 
     def poke(self):
         """Something changed. Many signals come at once, so wait a moment and look once."""
@@ -95,14 +114,32 @@ class Manager:
         self.changed(self)
         return GLib.SOURCE_REMOVE
 
-    def call(self, method, args, done, failed, path=PATH, interface=MANAGER):
+    def call(self, method, args, done, failed, path=PATH, interface=MANAGER, ask=False):
+        """`ask`: Ubuntu may ask for a password, and that can take as long as it takes. If the answer is no, `failed` gets
+        an empty message."""
         def ready(bus, result):
             try:
                 reply = bus.call_finish(result)
             except GLib.Error as error:
-                return failed(Gio.DBusError.get_remote_error(error) and error.message.partition(": ")[2] or error.message)
+                name = Gio.DBusError.get_remote_error(error)
+                return failed("" if name in DENIED else name and error.message.partition(": ")[2] or error.message)
             done(reply.unpack())
-        self.bus.call(BUS, path, interface, method, args, None, Gio.DBusCallFlags.NONE, 10000, None, ready)
+        flags = Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION if ask else Gio.DBusCallFlags.NONE
+        self.bus.call(BUS, path, interface, method, args, None, flags, GLib.MAXINT32 if ask else 10000, None, ready)
+
+    def act(self, verb, name, accepted, done, failed):
+        """Starts, stops or restarts a service: accepted() when systemd begins, done(result) when it is ready."""
+        def queued(reply):
+            accepted()
+            if reply[0] in self.over:
+                done(self.over.pop(reply[0]))
+            else:
+                self.jobs[reply[0]] = done
+        self.call(VERBS[verb], GLib.Variant("(ss)", (name, "replace")), queued, failed, ask=True)
+
+    def reload(self, done, failed):
+        """Lets systemd read all unit files again."""
+        self.call("Reload", None, lambda _: done(), failed, ask=True)
 
     def list(self, done, failed):
         """All services. A second request while one is running is done after it."""
@@ -176,16 +213,3 @@ def soonest(timer, now, monotonic):
     if timer.get("NextElapseUSecMonotonic", 0) not in (0, NEVER):
         times.append(now + timer["NextElapseUSecMonotonic"] - monotonic)
     return int(min(times)) if times else 0
-
-
-def unit_files(props):
-    """[(path, text or None)] of the unit file and the files that change parts of it."""
-    found = []
-    for path in [props.get("FragmentPath", "")] + list(props.get("DropInPaths", [])):
-        if path:
-            try:
-                with open(path, encoding="utf-8", errors="replace") as file:
-                    found.append((path, file.read()))
-            except OSError:
-                found.append((path, None))
-    return found

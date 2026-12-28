@@ -1,0 +1,28 @@
+Services (krisppy-services)
+Copyright (c) 2026 Itzkrisppy. All rights reserved.
+
+This software, with its source code, design, icons, pictures and texts, is owned by Itzkrisppy. It can be seen in public,
+but it is not open source. This license counts for every version of it.
+
+You may
+  - download, install and use it for free, exactly as Itzkrisppy published it;
+  - link to https://github.com/Itzkrisppy/Ubuntu-services.
+
+Without written permission from Itzkrisppy you may not
+  - change it, or make something else out of it or out of parts of it;
+  - sell it, rent it out, or charge money for it in any other way, alone or as part of something else;
+  - share, publish or upload copies of it, changed or not;
+  - say or suggest that you made it or own it, or remove this notice.
+
+Using it to change the files of the services on your own computer, which is what it is made for, is allowed.
+
+Nothing here takes away rights that the law gives you and that a license can't take away, or that the GitHub Terms of
+Service give to GitHub and to other users of GitHub, such as viewing and forking a public repository on GitHub.
+
+If you break these rules, you may no longer use this software.
+
+Services uses Python, GTK, libadwaita, systemd and other software that comes with Ubuntu. Those are not part of it, belong
+to their own makers and have their own licenses.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. TO THE EXTENT THE LAW ALLOWS, ITZKRISPPY
+IS NOT LIABLE FOR ANY CLAIM OR DAMAGE THAT COMES FROM THE SOFTWARE OR FROM USING IT.
