@@ -1,8 +1,18 @@
+<img src="pictures/banner.png" alt="Services: see what runs on your Ubuntu, and why something doesn't">
+
 # Services
+
+![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu%2026.04-E95420?style=flat-square) ![GNOME 50](https://img.shields.io/badge/GNOME%2050-4A86CF?style=flat-square) ![Python and GTK 4](https://img.shields.io/badge/Python%20and%20GTK%204-3776AB?style=flat-square) [![Download](https://img.shields.io/badge/Download-.deb-2ea44f?style=flat-square)](https://github.com/Itzkrisppy/Ubuntu-services/releases/latest/download/krisppy-services.deb)
 
 **See what runs in the background on your Ubuntu, and why something does not run.** Services shows everything
 systemd starts: what it is, whether it runs, its log, its unit file and its scripts. Start, stop and fix it right there,
 without having to remember commands.
+
+## From "it failed" to "it works"
+
+<img src="pictures/services.gif" alt="A photo backup has failed. The log shows that the backup disk is not plugged in. Once it is, Start makes it run. Then a search for a game server shows its live log.">
+
+A backup failed. The log says why, one click runs it again, and then a look at the game server's live log.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/dark.png">
@@ -84,6 +94,11 @@ every state and error in words in `app/wording.py`. The version is in `VERSION`.
 the package, and `./install.sh` makes and installs it.
 
 It uses only what comes with Ubuntu Desktop: Python with its standard library, GTK 4, libadwaita and polkit.
+
+## More for your Ubuntu
+
+- [**Paint**](https://github.com/Itzkrisppy/Ubuntu-paint): mark up a screenshot and paste it
+- [**Liquid Glass**](https://github.com/Itzkrisppy/Ubuntu-liquid-glass): a glass dock and top bar
 
 ## License
 
